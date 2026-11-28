@@ -15,7 +15,7 @@ def view(long=True, stop="98", cur=None, peak="0", hw=None, state=INITIAL, strat
 
 
 @pytest.mark.parametrize("peak,expected", [
-    ("0.4", None), ("0.5", "0"), ("1", "0.5"), ("1.7", "0.8"), ("2", "1.2"), ("3", "2"), ("4.9", "3"),
+    ("0.4", None), ("0.5", "0.1"), ("1", "0.5"), ("1.7", "0.8"), ("2", "1.2"), ("3", "2"), ("4.9", "3"),
     ("5", "4"), ("7", "5.6"), ("10", "8.5"), ("12", "10.2"),
 ])
 def test_lock_table(peak, expected):
@@ -51,7 +51,7 @@ def test_state_progression_and_break_even():
     d = evaluate(p, price_at(p, "0.3"), None)
     assert d.state == INITIAL and d.new_stop is None
     d = evaluate(p, price_at(p, "0.6"), None)
-    assert d.state == BREAK_EVEN and d.new_stop == pytest.approx(price_at(p, "0"), abs=D("1e-6"))
+    assert d.state == BREAK_EVEN and d.new_stop == pytest.approx(price_at(p, "0.1"), abs=D("1e-6"))
     d = evaluate(p, price_at(p, "1.5"), None)
     assert d.state == PROFIT_LOCK and d.new_stop == pytest.approx(price_at(p, "0.8"), abs=D("1e-6"))  # tablo: %1,5 → %0,8
 

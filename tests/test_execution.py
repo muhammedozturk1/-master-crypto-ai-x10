@@ -684,3 +684,16 @@ def test_position_open_stores_note_and_telegram_shows_it(settings):
         ev = s.query(AuditLog).filter(AuditLog.event == "pozisyon_acildi").one()
         msg = format_event(ev.event, ev.detail)
     assert "📈 İşleme girildi: BTC ALIŞ" in msg and "📌 Neden alındı: BTC için ALIŞ" in msg and "Sıkışma botu" in msg
+
+
+def test_same_side_cooldown_after_real_loss(settings):
+    from datetime import datetime, timezone
+    ex = bybit_exec(settings, FakeBybitPrivate(fill_price="100"))
+    run(ex.open_from_decision(1, "BTCUSDT", "LONG", PLAN))
+    with dbs.session_scope() as s:
+        p = s.query(Position).one()
+        p.status, p.closed_at, p.realized_net_pnl = "KAPALI", datetime.now(timezone.utc), D("-1.9")
+    r = run(ex.open_from_decision(2, "BTCUSDT", "LONG", PLAN))
+    assert r["status"] == "ATLANDI" and "zararla" in r["reason"]
+    r = run(ex.open_from_decision(3, "BTCUSDT", "SHORT", {**PLAN, "stop_loss": "102", "take_profit": "95"}))
+    assert r["status"] != "ATLANDI" or "zararla" not in r.get("reason", "")      # ters yön serbest

@@ -195,3 +195,11 @@ def test_ten_x_allows_bigger_position_with_same_risk(db):
     v = rm.evaluate(req(entry="100", stop="99.5", target="101.5", cost="0"), acc(db), NOW)
     assert v.approved and v.risk_usd == pytest.approx(D(2)) and v.notional == pytest.approx(D(400))
     assert v.margin <= D(50)
+
+
+def test_break_even_exits_do_not_count_as_consecutive_losses():
+    """28.11: −0,07/−0,12 USD başabaş çıkışları iki gerçek stopla birlikte 'art arda 5 zarar' saydırdı."""
+    from app.bots.bot08_portfolio import is_real_loss
+    assert is_real_loss(D("-2.01"), D("2.07")) and is_real_loss(D("-0.6"), D("2"))
+    assert not is_real_loss(D("-0.07"), D("1.74")) and not is_real_loss(D("-0.12"), D("2.05"))
+    assert not is_real_loss(D("0.5"), D("2")) and is_real_loss(D("-0.01"), None)

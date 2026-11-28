@@ -107,7 +107,8 @@ class ProfitLockStep(BaseModel):
 DEFAULT_PROFIT_LOCK_TABLE = [
     ProfitLockStep(peak_pct=Decimal(p), lock_pct=Decimal(l))
     for p, l in [
-        ("0.5", "0"), ("1", "0.5"), ("1.5", "0.8"), ("2", "1.2"), ("3", "2"),
+        # 28.11: başabaş kilidi net 0 yerine +%0,1 (stop çıkışındaki komisyon/kayma farkı kapanır)
+        ("0.5", "0.1"), ("1", "0.5"), ("1.5", "0.8"), ("2", "1.2"), ("3", "2"),
         ("4", "3"), ("5", "4"), ("7", "5.6"), ("10", "8.5"),
     ]
 ]

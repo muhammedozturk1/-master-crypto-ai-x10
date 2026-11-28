@@ -28,7 +28,7 @@ from decimal import Decimal
 
 from app.bots.base import MarketContext
 from app.bots.bot07_risk import RiskManager, TradeRequest
-from app.bots.bot08_portfolio import AccountState
+from app.bots.bot08_portfolio import AccountState, is_real_loss
 from app.bots.registry import IMPLEMENTATIONS
 from app.backtesting.metrics import Trade, breakdown, monte_carlo, summarize, windows
 from app.config import RiskLimits
@@ -297,9 +297,11 @@ class Backtester:
         peak = max([v for _, v in self.equity] or [eq])
         streak, last_loss = 0, None
         for tr in reversed(self.trades):
-            if tr.net < 0:
+            if is_real_loss(tr.net, tr.risk_usd):
                 streak += 1
                 last_loss = last_loss or datetime.fromtimestamp(tr.exit_ms / 1000, timezone.utc)
+            elif tr.net < 0:
+                continue
             else:
                 break
         margin = sum(x.qty * x.entry / self.p.limits.leverage for x in self.open)

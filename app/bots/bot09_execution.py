@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_DOWN, ROUND_UP, Decimal
 
 from sqlalchemy import select
@@ -55,6 +55,7 @@ def agreement_blocked_symbols() -> set[str]:
         return set(s.scalars(select(Order.symbol).where(Order.client_order_id.in_(ids))))
 
 
+SAME_SIDE_COOLDOWN = timedelta(hours=2)
 LIMIT_WAIT_SEC = {"5m": 120, "15m": 300, "1h": 900}   # limit giriş emri en fazla bu kadar bekler
 DEFAULT_LIMIT_WAIT_SEC = 300
 
@@ -100,6 +101,20 @@ class ExecutionService:
         except Exception:  # noqa: BLE001 – tablo henüz yoksa
             self.blocked = set()
 
+    def _recent_loss(self, symbol: str, side: str) -> str | None:
+        """Aynı paritede aynı yönde son SAME_SIDE_COOLDOWN içinde gerçek zararla kapanan işlem varsa
+        aynı yöne yeniden girilmez (28.11: PEPE'de art arda iki short)."""
+        from app.bots.bot08_portfolio import is_real_loss
+        since = datetime.now(timezone.utc) - SAME_SIDE_COOLDOWN
+        with session_scope() as s:
+            rows = s.scalars(select(Position).where(Position.symbol == symbol, Position.side == side,
+                                                    Position.status == "KAPALI", Position.closed_at >= since))
+            for p in rows:
+                if is_real_loss(p.realized_net_pnl, p.risk_usd):
+                    return (f"{symbol} {side} son {int(SAME_SIDE_COOLDOWN.total_seconds() // 3600)} saatte zararla "
+                            f"kapandı: aynı yöne bekleme")
+        return None
+
     def pending_symbols(self) -> set[str]:
         """Bekleyen (dolmamış) giriş emri olan pariteler; uzlaştırma bunları sahipsiz saymaz."""
         with session_scope() as s:
@@ -119,6 +134,9 @@ class ExecutionService:
         long = direction == "LONG"
         if symbol in self.blocked:
             return {"status": "ATLANDI", "reason": "borsa bu paritede işleme izin vermiyor (sözleşme onayı gerekli)"}
+        cool = self._recent_loss(symbol, "LONG" if long else "SHORT")
+        if cool:
+            return {"status": "ATLANDI", "reason": cool}
         with session_scope() as s:
             st = s.get(SystemState, 1)
             if not st.trading_enabled or st.safe_mode:

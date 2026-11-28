@@ -21,6 +21,20 @@ from app.database.models import EquitySnapshot, Position
 ZERO = Decimal(0)
 
 
+BREAK_EVEN_TOLERANCE_R = Decimal("0.25")
+
+
+def is_real_loss(net, risk_usd) -> bool:
+    """Art arda zarar kuralı için 'gerçek' zarar: riskin dörtte birinden büyük kayıp. Başabaş
+    stoptan komisyon/kayma farkıyla −0,07 USD gibi kapanan işlem zarar sayılmaz (28.11: üç böyle
+    çıkış, iki gerçek stopla birlikte 'art arda 5 zarar' durdurmasını tetikledi)."""
+    net = Decimal(str(net or 0))
+    if net >= 0:
+        return False
+    risk = Decimal(str(risk_usd or 0))
+    return risk <= 0 or -net > risk * BREAK_EVEN_TOLERANCE_R
+
+
 @dataclass
 class AccountState:
     starting_capital: Decimal
@@ -92,9 +106,12 @@ def account_state(session: Session, starting_capital: Decimal, mode: str = "PAPE
 
     streak, last_loss = 0, None
     for p in reversed(closed):
-        if (p.realized_net_pnl or ZERO) < 0:
+        net = p.realized_net_pnl or ZERO
+        if is_real_loss(net, p.risk_usd):
             streak += 1
             last_loss = last_loss or _aware(p.closed_at)
+        elif net < 0:
+            continue      # başabaşa yakın çıkış (komisyon farkı): zarar sayılmaz, seriyi de bozmaz
         else:
             break
 
