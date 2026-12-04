@@ -697,3 +697,12 @@ def test_same_side_cooldown_after_real_loss(settings):
     assert r["status"] == "ATLANDI" and "zararla" in r["reason"]
     r = run(ex.open_from_decision(3, "BTCUSDT", "SHORT", {**PLAN, "stop_loss": "102", "take_profit": "95"}))
     assert r["status"] != "ATLANDI" or "zararla" not in r.get("reason", "")      # ters yön serbest
+
+
+def test_all_agreement_codes_block_symbol():
+    from app.bots.bot09_execution import _needs_agreement
+    for msg in ("/v5/order/create: retCode 110123 You must agree to the Trading Terms before trading this contract.",
+                "/v5/order/create: retCode 110125 You must agree to the Crude Oil Trading Terms before trading this contract.",
+                "/v5/order/create: retCode 110126 You must sign the required agreement before trading this contract."):
+        assert _needs_agreement(msg)
+    assert not _needs_agreement("/v5/order/create: retCode 110007 insufficient balance")

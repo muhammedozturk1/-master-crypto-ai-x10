@@ -44,12 +44,21 @@ def _round_down(x: Decimal, step: Decimal | None) -> Decimal:
     return (x / step).to_integral_value(rounding=ROUND_DOWN) * step
 
 
+AGREEMENT_CODES = ("110123", "110125", "110126")   # Trading Terms / Crude Oil Terms / agreement
+
+
+def _needs_agreement(err: str) -> bool:
+    """Bybit'in sözleşme/kullanım koşulu onayı istediği ret (hisse, petrol, emtia kontratları)."""
+    low = err.lower()
+    return any(c in err for c in AGREEMENT_CODES) or "agreement" in low or "must agree" in low
+
+
 def agreement_blocked_symbols() -> set[str]:
     """Bybit'in 'sözleşme imzalanmalı' (110126) diyerek emir kabul etmediği pariteler (ör. hisse
     kontratları SNDK, SPCX). Kayıtlardan okunur; yeniden başlatmada da hatırlanır."""
     with session_scope() as s:
         ids = [a.detail.get("client_id") for a in s.scalars(select(AuditLog).where(AuditLog.event == "emir_reddedildi"))
-               if "110126" in str((a.detail or {}).get("error", ""))]
+               if _needs_agreement(str((a.detail or {}).get("error", "")))]
         if not ids:
             return set()
         return set(s.scalars(select(Order.symbol).where(Order.client_order_id.in_(ids))))
@@ -209,7 +218,7 @@ class ExecutionService:
         except BybitError as exc:
             self._update_order(client_id, status="REDDEDILDI")
             audit("emir_reddedildi", {"client_id": client_id, "error": str(exc)})
-            if "110126" in str(exc) or "agreement" in str(exc).lower():
+            if _needs_agreement(str(exc)):
                 self.blocked.add(symbol)
                 log.warning("%s: Bybit bu kontrat için sözleşme onayı istiyor; parite emir için atlanacak", symbol)
             return {"status": "REDDEDILDI", "reason": str(exc)}
