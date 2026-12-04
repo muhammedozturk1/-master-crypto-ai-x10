@@ -68,15 +68,29 @@ class BybitBroker:
     async def prepare(self, symbol: str, leverage: int) -> None:
         await self.p.set_leverage(symbol, leverage)
 
+    tp_backup_pct = Decimal("0")     # >0: borsadaki hedef emri yedek olarak bu kadar öteye konur
+
+    def _tp(self, tp: Decimal | None, long: bool) -> Decimal | None:
+        if tp is None or self.tp_backup_pct <= 0:
+            return tp
+        return tp * (1 + self.tp_backup_pct) if long else tp * (1 - self.tp_backup_pct)
+
     async def place_market(self, symbol: str, long: bool, qty: Decimal, client_id: str,
                            stop: Decimal | None, tp: Decimal | None, reduce_only: bool = False) -> Fill:
         side = "Buy" if long else "Sell"
-        res = await self.p.create_order(symbol, side, qty, client_id, stop, tp, reduce_only)
+        res = await self.p.create_order(symbol, side, qty, client_id, stop, self._tp(tp, long), reduce_only)
         return Fill("SENT", exchange_order_id=res.get("orderId"))
 
     async def place_limit(self, symbol: str, long: bool, qty: Decimal, price: Decimal, client_id: str,
                           stop: Decimal | None, tp: Decimal | None) -> Fill:
-        res = await self.p.create_order(symbol, "Buy" if long else "Sell", qty, client_id, stop, tp, limit_price=price)
+        res = await self.p.create_order(symbol, "Buy" if long else "Sell", qty, client_id, stop, self._tp(tp, long),
+                                        limit_price=price)
+        return Fill("SENT", exchange_order_id=res.get("orderId"))
+
+    async def place_tp_limit(self, symbol: str, long: bool, qty: Decimal, tp: Decimal, client_id: str) -> Fill:
+        """Hedefte maker çıkış: pozisyonu azaltan PostOnly limit emir (long için satış)."""
+        res = await self.p.create_order(symbol, "Sell" if long else "Buy", qty, client_id, None, None,
+                                        reduce_only=True, limit_price=tp)
         return Fill("SENT", exchange_order_id=res.get("orderId"))
 
     async def cancel(self, symbol: str, client_id: str) -> None:
@@ -121,7 +135,8 @@ class BybitBroker:
         return {x["symbol"] for x in await self.p.positions()}
 
     async def set_protection(self, symbol: str, stop: Decimal | None, tp: Decimal | None) -> None:
-        await self.p.trading_stop(symbol, stop, tp)
+        long = tp is not None and stop is not None and tp > stop
+        await self.p.trading_stop(symbol, stop, self._tp(tp, long) if (tp is not None and stop is not None) else tp)
 
     async def closed_result(self, symbol: str, long: bool, entry: Decimal, qty: Decimal, since_ms: int) -> ClosedResult | None:
         rows = await self.p.closed_pnl(symbol, since_ms)

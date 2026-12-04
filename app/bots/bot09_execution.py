@@ -65,6 +65,7 @@ def agreement_blocked_symbols() -> set[str]:
 
 
 SAME_SIDE_COOLDOWN = timedelta(hours=2)
+TP_BACKUP_PCT = Decimal("0.0015")     # borsadaki hedef emri, limit hedefin %0,15 ötesinde (yedek)
 LIMIT_WAIT_SEC = {"5m": 120, "15m": 300, "1h": 900}   # limit giriş emri en fazla bu kadar bekler
 DEFAULT_LIMIT_WAIT_SEC = 300
 
@@ -105,6 +106,8 @@ class ExecutionService:
         self.fee_pct = Decimal(str(settings.taker_fee_pct))
         self.maker_pct = Decimal(str(settings.maker_fee_pct))
         self.pending: dict[str, asyncio.Task] = {}      # client_id → bekleyen limit emir izleyicisi
+        if settings.tp_limit_exit and not isinstance(broker, SimBroker):
+            broker.tp_backup_pct = TP_BACKUP_PCT
         try:   # borsanın işlem izni vermediği pariteler (ör. sözleşme imzası gereken)
             self.blocked: set[str] = agreement_blocked_symbols()
         except Exception:  # noqa: BLE001 – tablo henüz yoksa
@@ -338,6 +341,12 @@ class ExecutionService:
                 await self.close_position(pos_id, "koruyucu stop kurulamadı")
                 safe_mode(f"{symbol}: koruyucu stop kurulamadı, pozisyon kapatıldı")
                 return {"status": "KAPATILDI", "reason": "stop kurulamadı", "position_id": pos_id}
+        if self.s.tp_limit_exit and not isinstance(self.b, SimBroker) and tp:
+            try:
+                await self.b.place_tp_limit(symbol, long, fill.filled_qty, tp, f"x10-{pos_id}-T")
+            except Exception as exc:  # noqa: BLE001 – yedek hedef emri borsada geçerli kalır
+                audit("hedef_limit_hatasi", {"position_id": pos_id, "error": str(exc)[:300]})
+                log.warning("Hedef limit emri konamadı #%s: %s", pos_id, exc)
         audit("pozisyon_acildi", {"position_id": pos_id, "symbol": symbol, "side": "LONG" if long else "SHORT",
                                   "qty": str(fill.filled_qty), "price": str(fill.avg_price), "venue": self.venue,
                                   "note": note})
@@ -403,6 +412,15 @@ class ExecutionService:
             await asyncio.sleep(self.poll_delay)
         return False
 
+    async def cancel_tp_limit(self, symbol: str, position_id: int) -> None:
+        """Pozisyon kapanınca hedef limit emrini temizler (borsa genelde kendisi iptal eder; garanti için)."""
+        if not self.s.tp_limit_exit or isinstance(self.b, SimBroker):
+            return
+        try:
+            await self.b.cancel(symbol, f"x10-{position_id}-T")
+        except Exception:  # noqa: BLE001
+            pass
+
     def _update_order(self, client_id: str, **fields) -> None:
         with session_scope() as s:
             o = s.scalars(select(Order).where(Order.client_order_id == client_id)).first()
@@ -437,6 +455,7 @@ class ExecutionService:
         fill = sent if sent.status == "FILLED" else await self._poll(client_id)
         if isinstance(self.b, SimBroker) and fill.status == "FILLED":
             self.finalize(position_id, fill.avg_price, fill.fee, reason)
+            await self.cancel_tp_limit(symbol, position_id)
         self._update_order(client_id, status="DOLDU" if fill.status == "FILLED" else fill.status,
                            filled_qty=fill.filled_qty, avg_fill_price=fill.avg_price or None)
         audit("pozisyon_kapatma", {"position_id": position_id, "reason": reason, "fill": fill.status})

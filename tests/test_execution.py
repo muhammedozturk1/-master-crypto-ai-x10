@@ -26,7 +26,7 @@ PLAN = {"strategy": "nr7_breakout", "bot_id": "BOT10", "entry_low": "99.5", "ent
 @pytest.fixture
 def settings(tmp_path):
     s = Settings(_env_file=None, database_url=f"sqlite:///{tmp_path}/x.db", entry_order_type="market",
-                 partial_tp_enabled=False)
+                 partial_tp_enabled=False, tp_limit_exit=False)
     dbs.configure(s.sqlalchemy_url)
     dbs.init_db()
     with dbs.session_scope() as ss:
@@ -240,6 +240,11 @@ def test_runner_executes_approved_decision_and_records_result(settings):
     assert d.outcome == "ONAYLANDI"
     from app.engines.bot_runner import save_decision
     did = save_decision(d)
+    settings.trade_timeframes = ["1h"]                  # 04.12: yalnız 1h kararlarından işlem
+    runner.approved.append((did, d))
+    [skip] = run(runner._execute_approved())
+    assert skip["status"] == "ATLANDI" and "yalnız 1h" in skip["reason"]
+    settings.trade_timeframes = [d.timeframe]
     runner.approved.append((did, d))
     [res] = run(runner._execute_approved())
     assert res["status"] == "DOLDU"
@@ -706,3 +711,33 @@ def test_all_agreement_codes_block_symbol():
                 "/v5/order/create: retCode 110126 You must sign the required agreement before trading this contract."):
         assert _needs_agreement(msg)
     assert not _needs_agreement("/v5/order/create: retCode 110007 insufficient balance")
+
+
+
+def test_take_profit_exits_with_maker_limit_and_backup(settings):
+    """04.12: hedefte maker çıkış. Dolumdan sonra hedefe azaltan PostOnly limit; borsadaki hedef
+    emri %0,15 öteye (yedek). Pozisyon kapanınca hedef limiti temizlenir."""
+    settings.tp_limit_exit = True
+    fake = FakeBybitPrivate(fill_price="100")
+    ex = bybit_exec(settings, fake)
+    run(ex.open_from_decision(1, "BTCUSDT", "LONG", PLAN))
+    creates = [p for path, p in fake.calls if path == "/v5/order/create"]
+    entry, tp_order = creates[0], creates[1]
+    assert D(entry["takeProfit"]) == D("105") * D("1.0015")                    # yedek hedef
+    assert tp_order["orderLinkId"] == "x10-1-T" and tp_order["reduceOnly"] is True
+    assert tp_order["orderType"] == "Limit" and tp_order["timeInForce"] == "PostOnly" and D(tp_order["price"]) == D("105")
+    assert tp_order["side"] == "Sell"
+    fake.stop_out("BTCUSDT", "98")
+    run(PositionMonitor(ex).cycle())
+    assert any(path == "/v5/order/cancel" and p["orderLinkId"] == "x10-1-T" for path, p in fake.calls)
+
+
+def test_disabled_strategy_does_not_count_in_decision(settings):
+    from app.engines.bot_runner import BotRunner
+    from tests.test_master import ctx, sig
+    runner = BotRunner(None, settings)
+    settings.disabled_strategies = ["trend_pullback"]
+    s1 = sig("BOT02", "trend_pullback", conf=95)
+    s1.details["dedup_key"] = "k1"
+    out = runner._decide({"XUSDT": ctx("up")}, [s1], {"k1"})
+    assert not out.get("RISK_KONTROLU") and not out.get("ONAYLANDI") and not out.get("YUKSEK_ONCELIK")

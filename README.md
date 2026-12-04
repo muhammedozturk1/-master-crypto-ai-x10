@@ -300,3 +300,10 @@ kadarı pozisyon olur. Stop ve hedef emre bağlıdır, dolduğu anda borsada ge�
 pozisyon sınırına sayılır; acil durdurmada iptal edilir; sunucu yeniden başlarsa açılışta
 kurtarılır. Backtest hâlâ sonraki mumun açılışından taker girişi varsayar (muhafazakâr).
 `ENTRY_ORDER_TYPE=market` ile eski davranışa dönülür.
+
+### 04.12 değişiklikleri (demo verisine göre, kullanıcı kararı)
+- Yalnız **1h** kararlarından işlem açılır (`TRADE_TIMEFRAMES`); 15m/5m analiz edilir, kaydedilir,
+  işleme dönüşmez. Demo: 15m 29 işlem −3,64 USD, 1h 4 işlem +3,30 USD.
+- **trend_pullback** karar dışı (`DISABLED_STRATEGIES`): demo 6 işlem −2,91 USD.
+- **Hedefte maker çıkış** (`TP_LIMIT_EXIT`): dolumdan sonra hedefe azaltan PostOnly limit emir;
+  borsadaki hedef emri yedek olarak %0,15 öteye konur. Pozisyon kapanınca limit temizlenir.

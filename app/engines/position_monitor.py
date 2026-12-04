@@ -220,6 +220,7 @@ class PositionMonitor:
             est = p["tp"] if beyond_tp else p["stop"]
             fee = p["qty"] * est * self.x.fee_pct / 100
             self.x.finalize(p["id"], est, fee, "borsada kapandı (çıkış fiyatı tahmini: kayıt alınamadı)")
+            await self.x.cancel_tp_limit(p["symbol"], p["id"])
             audit("kapanis_tahmini", {"position_id": p["id"], "symbol": p["symbol"], "tahmini_cikis": str(est),
                                       "son_fiyat": str(px), "neden": "closed-pnl ve emir geçmişi boş döndü"})
             log.warning("#%s %s borsada kapalı, kayıt yok: çıkış %s olarak tahmin edildi", p["id"], p["symbol"], est)
@@ -228,6 +229,7 @@ class PositionMonitor:
         exit_fee = cr.close_fee if cr.close_fee is not None else p["qty"] * cr.exit_price * self.x.fee_pct / 100
         reason = "stop-loss" if ((cr.exit_price <= p["stop"]) if p["long"] else (cr.exit_price >= p["stop"])) else "borsada kapandı"
         self.x.finalize(p["id"], cr.exit_price, exit_fee, reason, gross=cr.gross_pnl, exchange_pnl=cr.exchange_closed_pnl)
+        await self.x.cancel_tp_limit(p["symbol"], p["id"])
         return True
 
     async def _reconcile(self, db_symbols: set[str]) -> None:

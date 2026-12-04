@@ -170,6 +170,14 @@ class Settings(BaseSettings):
     # Ana robotun risk değerlendirmesine gönderme eşiği (şartname 75; demo testinde kullanıcı
     # kararıyla 70). Kodda 65-85 aralığına sabitlenir.
     risk_score_threshold: int = 70
+    # 04.12 (kullanıcı kararı, demo verisi: 15m 29 işlem −3,64 USD, 1h 4 işlem +3,30 USD):
+    # yalnız bu zaman dilimlerindeki kararlardan emir gönderilir; diğerleri izlenir ve kaydedilir.
+    trade_timeframes: list[str] = ["1h"]
+    # Karar dışı bırakılan stratejiler (04.12: trend_pullback canlıda 6 işlem −2,91 USD, backtest'te de zayıf)
+    disabled_strategies: list[str] = ["trend_pullback"]
+    # Hedefte maker çıkış: dolumdan sonra hedef fiyata azaltan limit emir; borsadaki hedef emri
+    # yedek olarak %0,15 öteye konur
+    tp_limit_exit: bool = True
     # Kısmi kâr alma: fiyat 1R kâra ulaşınca pozisyonun yarısı kapatılır, stop başabaşa çekilir,
     # kalan yarı hedefe/kâr kilidine kadar taşınır.
     partial_tp_enabled: bool = False   # 27.11: kapatıldı (backtest neti düşürdü; kazancı kırpıyordu)

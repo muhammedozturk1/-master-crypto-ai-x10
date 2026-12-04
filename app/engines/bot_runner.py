@@ -281,7 +281,8 @@ class BotRunner:
             ctx = contexts.get(sym)
             if ctx is None:
                 continue
-            d = decide(ctx, [s for s in signals if s.symbol == sym], mi)
+            off = set(self.settings.disabled_strategies)
+            d = decide(ctx, [s for s in signals if s.symbol == sym and s.strategy_id.split("+")[0] not in off], mi)
             if d and d.outcome in ("RISK_KONTROLU", "YUKSEK_ONCELIK"):
                 self._risk_check(d)
             did = save_decision(d) if d else None
@@ -298,6 +299,9 @@ class BotRunner:
         for did, d in pending:
             if self.executor is None:
                 res = {"status": "ATLANDI", "reason": "emir katmanı devre dışı"}
+            elif d.timeframe not in self.settings.trade_timeframes:
+                res = {"status": "ATLANDI",
+                       "reason": f"{d.timeframe} kararlarından işlem açılmıyor (yalnız {', '.join(self.settings.trade_timeframes)})"}
             else:
                 inst = self._instruments.get(d.symbol, {})
                 step, tick = inst.get("qty_step"), inst.get("tick_size")
