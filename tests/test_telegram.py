@@ -50,3 +50,18 @@ def test_audit_and_protection_events_are_sent(tmp_path):
 def test_send_failure_is_isolated():
     n = TelegramNotifier("tok", "1", httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(500))))
     assert asyncio.run(n.send("x")) is False and n.failed == 1
+
+
+def test_startup_event_is_rate_limited(tmp_path):
+    from app.database.models import AuditLog
+    from app.database.session import configure, init_db, session_scope
+    from app.main import startup_event
+    configure(f"sqlite:///{tmp_path}/s.db"); init_db()
+    seen = []
+    for _ in range(5):
+        with session_scope() as s:
+            ev = startup_event(s)
+            s.add(AuditLog(event=ev, actor="system", detail={}))
+            seen.append(ev)
+    assert seen == ["sistem_basladi", "sistem_basladi_sessiz", "sik_yeniden_baslama",
+                    "sistem_basladi_sessiz", "sistem_basladi_sessiz"]

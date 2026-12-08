@@ -127,6 +127,23 @@ async def backtest_suite(app: FastAPI, settings, delay_sec: int = 120) -> None:
             await run_job(rid, req, app.state.market, settings)
 
 
+def startup_event(s) -> str:
+    """Telegram'ı açılış mesajına boğmamak için: son 1 saatte açılış yoksa 'sistem_basladi';
+    sık yeniden başlama varsa saatte bir uyarı; aksi halde sessiz kayıt (08.12: 17 dk'da bir
+    yeniden başlama her seferinde mesaj attı)."""
+    from datetime import datetime, timedelta, timezone
+    from sqlalchemy import select
+    from app.database.models import AuditLog
+    since = datetime.now(timezone.utc) - timedelta(hours=1)
+    recent = list(s.scalars(select(AuditLog.event).where(AuditLog.created_at >= since,
+              AuditLog.event.in_(("sistem_basladi", "sistem_basladi_sessiz", "sik_yeniden_baslama")))))
+    if not recent:
+        return "sistem_basladi"
+    if len(recent) >= 2 and "sik_yeniden_baslama" not in recent:
+        return "sik_yeniden_baslama"
+    return "sistem_basladi_sessiz"
+
+
 async def check_key_permissions(private) -> dict:
     """API anahtarı işlem yetkisini açılışta denetler. İşlem yetkisi yoksa veya para çekme yetkisi
     VARSA emir katmanı kapatılır (ok=False). Yetki sorgusu yanıtlanamazsa engellemez (ok=None)."""
@@ -232,7 +249,7 @@ async def lifespan(app: FastAPI):
         tasks.append(asyncio.create_task(app.state.notifier.loop()))
     with session_scope() as s:
         from app.database.models import AuditLog
-        s.add(AuditLog(event="sistem_basladi", actor="system", detail={
+        s.add(AuditLog(event=startup_event(s), actor="system", detail={
             "venue": app.state.execution.venue if app.state.execution else "kapalı", "reason": settings.mode.value}))
     log.info("Başlatıldı: mod=%s borsa=%s demo=%s tarayıcı=%s bot_döngüsü=%s takvim=%s arbitraj=%s yürütme=%s telegram=%s",
              settings.mode.value, settings.exchange, settings.bybit_demo, settings.scanner_enabled,

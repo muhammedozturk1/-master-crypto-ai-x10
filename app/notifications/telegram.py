@@ -22,6 +22,7 @@ log = logging.getLogger("x10.telegram")
 
 TITLES = {
     "sistem_basladi": "🟢 Sistem başlatıldı",
+    "sik_yeniden_baslama": "⚠️ Robot son 1 saatte birkaç kez yeniden başladı; kontrol edilmeli",
     "acil_durdurma": "⛔ Acil durdurma",
     "yeniden_baslatildi": "▶️ Sistem yeniden başlatıldı",
     "guvenli_mod": "🛑 Güvenli mod",
