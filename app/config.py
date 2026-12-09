@@ -178,6 +178,9 @@ class Settings(BaseSettings):
     # Hedefte maker çıkış: dolumdan sonra hedef fiyata azaltan limit emir; borsadaki hedef emri
     # yedek olarak %0,15 öteye konur
     tp_limit_exit: bool = True
+    # 09.12 doğrulaması: kilitsiz sürüm 8 karşılaştırmanın 8'inde daha iyi (1h 90 gün temel: kilitli
+    # +11,17 USD PF 1,25 / kilitsiz +28,97 USD PF 1,42). Kâr kilidi kapalı; zirve yine izlenir.
+    profit_lock_enabled: bool = False
     # 09.12 analizinden doğan filtreler; backtest doğrulamasına kadar KAPALI (None / boş = filtre yok)
     allowed_regimes: list[str] | None = None
     blocked_hours_local: list[int] = []

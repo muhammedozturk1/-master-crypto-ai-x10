@@ -26,7 +26,7 @@ PLAN = {"strategy": "nr7_breakout", "bot_id": "BOT10", "entry_low": "99.5", "ent
 @pytest.fixture
 def settings(tmp_path):
     s = Settings(_env_file=None, database_url=f"sqlite:///{tmp_path}/x.db", entry_order_type="market",
-                 partial_tp_enabled=False, tp_limit_exit=False)
+                 partial_tp_enabled=False, tp_limit_exit=False, profit_lock_enabled=True)
     dbs.configure(s.sqlalchemy_url)
     dbs.init_db()
     with dbs.session_scope() as ss:
@@ -741,3 +741,19 @@ def test_disabled_strategy_does_not_count_in_decision(settings):
     s1.details["dedup_key"] = "k1"
     out = runner._decide({"XUSDT": ctx("up")}, [s1], {"k1"})
     assert not out.get("RISK_KONTROLU") and not out.get("ONAYLANDI") and not out.get("YUKSEK_ONCELIK")
+
+
+def test_profit_lock_disabled_keeps_initial_stop_but_tracks_peak(settings):
+    """09.12: kâr kilidi kapalı (backtest'te kilitsiz 8/8 daha iyi); stop ilk seviyede kalır."""
+    settings.profit_lock_enabled = False
+    fake = FakeBybitPrivate(fill_price="100")
+    ex = bybit_exec(settings, fake)
+    run(ex.open_from_decision(1, "BTCUSDT", "LONG", PLAN))
+    fake.positions["BTCUSDT"]["markPrice"] = "103"          # +%3: kilit açık olsaydı stop taşınırdı
+    run(PositionMonitor(ex).cycle())
+    with dbs.session_scope() as s:
+        p = s.query(Position).one()
+        assert p.current_stop == p.initial_stop and p.peak_net_pnl_pct > 2
+        from app.database.models import ProtectionChange
+        assert s.query(ProtectionChange).count() == 0
+    assert fake.count("/v5/position/trading-stop") == 0

@@ -87,7 +87,8 @@ async def run_job(run_id: int, req: dict, market: BybitPublic, settings: Setting
             except Exception as exc:  # noqa: BLE001
                 problems[sym] = str(exc)[:200]
         btc = await fetch(market, "BTCUSDT", tf, start, end)
-        params = BacktestParams(timeframe=tf, mode=req["mode"], profit_lock=True, bots=tuple(req["bots"]),
+        params = BacktestParams(timeframe=tf, mode=req["mode"], profit_lock=settings.profit_lock_enabled,
+                                bots=tuple(req["bots"]),
                                 fee_pct=settings.taker_fee_pct, limits=settings.risk,
                                 start_capital=float(settings.risk.starting_capital_usd),
                                 allow_short=settings.market_type.value == "linear",

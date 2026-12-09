@@ -307,3 +307,14 @@ kurtarılır. Backtest hâlâ sonraki mumun açılışından taker girişi varsa
 - **trend_pullback** karar dışı (`DISABLED_STRATEGIES`): demo 6 işlem −2,91 USD.
 - **Hedefte maker çıkış** (`TP_LIMIT_EXIT`): dolumdan sonra hedefe azaltan PostOnly limit emir;
   borsadaki hedef emri yedek olarak %0,15 öteye konur. Pozisyon kapanınca limit temizlenir.
+
+### 09.12 doğrulama sonucu (sistem modu, eşik 70, trend_pullback kapalı, 10 parite)
+| | 1h 90 gün kilitli | 1h 90 gün kilitsiz | 15m 30 gün kilitli | 15m 30 gün kilitsiz |
+|---|---|---|---|---|
+| temel | 55 işlem +11,17 PF 1,25 | 54 işlem **+28,97 PF 1,42** | 33 işlem −17,26 PF 0,55 | 29 işlem −13,11 PF 0,69 |
+| yalnız sıkışma | 19 işlem +3,92 | 19 işlem +8,80 | 38 işlem −1,33 | 37 işlem +11,38 |
+| akşamsız (16-24 yok) | 29 işlem +1,29 | 30 işlem +23,89 PF 1,68 | 22 işlem −8,91 | 21 işlem −2,06 |
+| sıkışma + akşamsız | 9 işlem +0,77 | 9 işlem +11,63 | 33 işlem −1,82 | 32 işlem +16,52 |
+
+Karar (önceden yazılmış kurallarla): kâr kilidi KAPALI (8/8 karşılaştırmada kilitsiz daha iyi);
+canlı yalnız 1h. Rejim ve saat filtreleri 1h'te neti iyileştirmedi (ve sıkışma <20 işlem) → kapalı.

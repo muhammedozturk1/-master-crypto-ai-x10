@@ -120,8 +120,11 @@ class PositionMonitor:
         d = PL.evaluate(view, price, atr)
         with session_scope() as s:
             p = s.get(Position, pid)
-            p.peak_net_pnl_pct, p.high_water = d.peak_net_pct, d.high_water
-            p.lock_state = d.state
+            p.peak_net_pnl_pct, p.high_water = d.peak_net_pct, d.high_water   # zirve her durumda izlenir
+            if cfg.profit_lock_enabled:
+                p.lock_state = d.state
+        if not cfg.profit_lock_enabled:
+            return None     # 09.12: kâr kilidi kapalı; stop ilk seviyede kalır, çıkış hedef veya stop
         if d.exit_now:
             audit("kar_kilidi_cikis", {"position_id": pid, "reason": d.reason, "components": d.components})
             await self.x.close_position(pid, "kâr kilidi: " + d.reason)
