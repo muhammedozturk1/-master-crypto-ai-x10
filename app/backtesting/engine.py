@@ -42,6 +42,11 @@ WINDOW = 260
 CANDLE_BOTS = ("BOT01", "BOT02", "BOT03", "BOT10")
 
 
+def local_hour(ms: int, offset_h: int = 3) -> int:
+    """İstanbul saati (UTC+3, yaz saati yok)."""
+    return int((ms / 3_600_000 + offset_h) % 24)
+
+
 @dataclass
 class BacktestParams:
     timeframe: str = "15m"
@@ -56,6 +61,9 @@ class BacktestParams:
     allow_short: bool = True
     limits: RiskLimits = field(default_factory=RiskLimits)
     risk_threshold: float = 75        # sistem modu: ana robotun risk değerlendirmesine gönderme eşiği
+    allowed_regimes: tuple[str, ...] | None = None   # sistem modu: yalnız bu piyasa rejimlerinde işlem
+    blocked_hours_local: tuple[int, ...] = ()        # sistem modu: İstanbul saatiyle bu saatlerde giriş yok
+    disabled_strategies: tuple[str, ...] = ()
     partial_tp: bool = False          # 1R'de pozisyonun bir kısmını kapat, stopu başabaşa çek
     partial_r: float = 1.0
     partial_fraction: float = 0.5
@@ -268,11 +276,19 @@ class Backtester:
         # sistem modu: ana robot + BOT07
         if any(x.symbol == sym for x in self.open + self.pending):
             return
+        if self.p.disabled_strategies:
+            sigs = [s for s in sigs if s.strategy_id.split("+")[0] not in self.p.disabled_strategies]
         d = decide(ctx, sigs, MarketInputs(risk_threshold=self.p.risk_threshold))
         if d is None:
             return
         self.decisions[d.outcome] = self.decisions.get(d.outcome, 0) + 1
         if d.outcome not in ("RISK_KONTROLU", "YUKSEK_ONCELIK"):
+            return
+        if self.p.allowed_regimes is not None and d.regime.regime.value not in self.p.allowed_regimes:
+            self.decisions["REJIM_FILTRESI"] = self.decisions.get("REJIM_FILTRESI", 0) + 1
+            return
+        if self.p.blocked_hours_local and local_hour(cs[i].end_ms) in self.p.blocked_hours_local:
+            self.decisions["SAAT_FILTRESI"] = self.decisions.get("SAAT_FILTRESI", 0) + 1
             return
         plan, long = d.plan, d.direction == "LONG"
         req = TradeRequest(sym, long, Decimal(plan["entry_high"] if long else plan["entry_low"]),
@@ -326,6 +342,9 @@ class Backtester:
         return {
             "params": {"timeframe": self.p.timeframe, "mode": self.p.mode, "profit_lock": self.p.profit_lock,
                        "risk_threshold": self.p.risk_threshold, "partial_tp": self.p.partial_tp,
+                       "allowed_regimes": list(self.p.allowed_regimes) if self.p.allowed_regimes else None,
+                       "blocked_hours_local": list(self.p.blocked_hours_local),
+                       "disabled_strategies": list(self.p.disabled_strategies),
                        "bots": [b.bot_id for b in self.bots], "fee_pct": self.p.fee_pct,
                        "half_spread_pct": self.p.half_spread_pct, "slippage_pct": self.p.slippage_pct,
                        "symbols": sorted(self.data), "from": _iso(start), "to": _iso(end)},

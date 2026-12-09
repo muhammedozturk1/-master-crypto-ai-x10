@@ -133,6 +133,11 @@ def save_decision(d: Decision) -> int | None:
         return rec.id
 
 
+def _local_hour() -> int:
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) + timedelta(hours=3)).hour
+
+
 class BotRunner:
     def __init__(self, market: BybitPublic, settings: Settings,
                  providers: dict[str, Callable[[], object]] | None = None, executor=None, footprint=None):
@@ -302,6 +307,10 @@ class BotRunner:
             elif d.timeframe not in self.settings.trade_timeframes:
                 res = {"status": "ATLANDI",
                        "reason": f"{d.timeframe} kararlarından işlem açılmıyor (yalnız {', '.join(self.settings.trade_timeframes)})"}
+            elif self.settings.allowed_regimes is not None and d.regime.regime.value not in self.settings.allowed_regimes:
+                res = {"status": "ATLANDI", "reason": f"piyasa rejimi {d.regime.regime.value}: yalnız {', '.join(self.settings.allowed_regimes)}"}
+            elif self.settings.blocked_hours_local and _local_hour() in self.settings.blocked_hours_local:
+                res = {"status": "ATLANDI", "reason": "bu saatte yeni işlem açılmıyor (saat filtresi)"}
             else:
                 inst = self._instruments.get(d.symbol, {})
                 step, tick = inst.get("qty_step"), inst.get("tick_size")

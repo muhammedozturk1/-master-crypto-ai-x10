@@ -64,7 +64,10 @@ async def run_job(run_id: int, req: dict, market: BybitPublic, settings: Setting
                                 start_capital=float(settings.risk.starting_capital_usd),
                                 allow_short=settings.market_type.value == "linear",
                                 risk_threshold=float(req.get("risk_threshold", 75)),
-                                partial_tp=bool(req.get("partial_tp", False)))
+                                partial_tp=bool(req.get("partial_tp", False)),
+                                allowed_regimes=tuple(req["allowed_regimes"]) if req.get("allowed_regimes") else None,
+                                blocked_hours_local=tuple(req.get("blocked_hours_local") or ()),
+                                disabled_strategies=tuple(req.get("disabled_strategies") or ()))
         result = await asyncio.to_thread(Backtester(data, htf, btc, params).run)
         if req.get("compare_profit_lock"):
             params_off = BacktestParams(**{**params.__dict__, "profit_lock": False})

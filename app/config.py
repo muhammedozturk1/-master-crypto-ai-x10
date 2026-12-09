@@ -178,6 +178,9 @@ class Settings(BaseSettings):
     # Hedefte maker çıkış: dolumdan sonra hedef fiyata azaltan limit emir; borsadaki hedef emri
     # yedek olarak %0,15 öteye konur
     tp_limit_exit: bool = True
+    # 09.12 analizinden doğan filtreler; backtest doğrulamasına kadar KAPALI (None / boş = filtre yok)
+    allowed_regimes: list[str] | None = None
+    blocked_hours_local: list[int] = []
     # Kısmi kâr alma: fiyat 1R kâra ulaşınca pozisyonun yarısı kapatılır, stop başabaşa çekilir,
     # kalan yarı hedefe/kâr kilidine kadar taşınır.
     partial_tp_enabled: bool = False   # 27.11: kapatıldı (backtest neti düşürdü; kazancı kırpıyordu)

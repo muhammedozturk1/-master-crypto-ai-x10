@@ -79,6 +79,9 @@ BACKTEST_SUITE = [("15m", "strateji"), ("15m", "sistem"), ("1h", "strateji"), ("
 
 
 COMPARE_VARIANTS = [(75, False), (70, False), (75, True), (70, True)]
+EVENING = list(range(16, 24))
+FILTER_VARIANTS = [("temel", None, []), ("sikisma", ["VOLATILITE_SIKISMASI"], []),
+                   ("aksamsiz", None, EVENING), ("sikisma-aksamsiz", ["VOLATILITE_SIKISMASI"], EVENING)]
 
 
 async def backtest_suite(app: FastAPI, settings, delay_sec: int = 120) -> None:
@@ -103,6 +106,30 @@ async def backtest_suite(app: FastAPI, settings, delay_sec: int = 120) -> None:
             rid = run.id
         log.info("Doğrulama backtest'i başlatıldı #%s: %s %s %s", rid, tf, mode, symbols)
         await run_job(rid, req, app.state.market, settings)
+    # 09.12 doğrulaması: canlı ayarlar (eşik 70, trend_pullback kapalı) üzerine rejim / saat filtresi,
+    # her biri kâr kilidiyle ve kilitsiz (compare_profit_lock); 10 parite, aynı veri
+    for tf, days in (("1h", 90), ("15m", 30)):
+        with session_scope() as s:
+            prev = [r.params.get("symbols") for r in s.scalars(select(BacktestRun).order_by(BacktestRun.id))
+                    if str(r.params.get("variant", "")).startswith("v0912") and r.params.get("timeframe") == tf]
+        symbols = prev[0] if prev else [c["symbol"] for c in latest_candidates(10)]
+        for name, regimes, hours in FILTER_VARIANTS:
+            variant = f"v0912-{name}"
+            with session_scope() as s:
+                done = {(r.params.get("timeframe"), r.params.get("variant")) for r in s.scalars(select(BacktestRun))
+                        if r.status == "BITTI"}
+                if (tf, variant) in done or not symbols:
+                    continue
+                req = {"timeframe": tf, "days": days, "symbols": symbols, "mode": "sistem",
+                       "compare_profit_lock": True, "bots": list(DEFAULT_BOTS[tf]), "auto": True,
+                       "risk_threshold": 70, "disabled_strategies": ["trend_pullback"],
+                       "allowed_regimes": regimes, "blocked_hours_local": hours, "variant": variant}
+                run = BacktestRun(params=req)
+                s.add(run)
+                s.flush()
+                rid = run.id
+            log.info("Doğrulama (09.12) backtest'i #%s: %s %s", rid, tf, variant)
+            await run_job(rid, req, app.state.market, settings)
     # Ayar karşılaştırması (26.11): risk eşiği 75/70 × kısmi kâr kapalı/açık, sistem modu, aynı pariteler
     for tf in ("1h", "15m"):
         with session_scope() as s:   # yarıda kaldıysa aynı paritelerle devam: karşılaştırma adil kalsın

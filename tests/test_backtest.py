@@ -252,3 +252,20 @@ def test_stale_running_backtest_marked_on_startup(tmp_path, monkeypatch):
         r = c.get("/backtest/7").json()
         assert r["status"] == "HATA" and "yeniden başladı" in r["error"]
     app.dependency_overrides.clear()
+
+
+def test_system_mode_regime_and_hour_filters(data):
+    from app.backtesting.engine import local_hour
+    d, h, btc = data
+    base = Backtester(d, h, btc, BacktestParams(mode="sistem", risk_threshold=70)).run()
+    none_regime = Backtester(d, h, btc, BacktestParams(mode="sistem", risk_threshold=70,
+                                                      allowed_regimes=("YOK",))).run()
+    no_hours = Backtester(d, h, btc, BacktestParams(mode="sistem", risk_threshold=70,
+                                                   blocked_hours_local=tuple(range(24)))).run()
+    for r in (none_regime, no_hours):
+        assert r["summary"]["trades"] == 0
+    sent = base["decisions"].get("RISK_KONTROLU", 0) + base["decisions"].get("YUKSEK_ONCELIK", 0)
+    assert none_regime["decisions"].get("REJIM_FILTRESI", 0) == sent
+    assert no_hours["decisions"].get("SAAT_FILTRESI", 0) == sent
+    assert none_regime["params"]["allowed_regimes"] == ["YOK"]
+    assert local_hour(0) == 3 and local_hour(22 * 3_600_000) == 1
