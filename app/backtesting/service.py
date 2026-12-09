@@ -43,6 +43,34 @@ async def fetch(market: BybitPublic, symbol: str, tf: str, start_ms: int, end_ms
     return [c for c in cs if c.start_ms + step <= end_ms]   # yalnız kapanmış mumlar
 
 
+_POOL = None
+
+
+def _pool():
+    """Backtest'ler ayrı bir süreçte koşar (09.12: aynı süreçte iş parçacığıyla koşan backtest
+    olay döngüsünü kilitledi, /health 5 sn'de yanıt veremedi ve Render robotu birkaç dakikada bir
+    yeniden başlattı). Tek işçi, 'spawn' bağlamı."""
+    global _POOL
+    if _POOL is None:
+        import multiprocessing
+        from concurrent.futures import ProcessPoolExecutor
+        _POOL = ProcessPoolExecutor(max_workers=1, mp_context=multiprocessing.get_context("spawn"))
+    return _POOL
+
+
+def _run_bt(data, htf, btc, params):
+    import os
+    try:
+        os.nice(15)                    # canlı robot (emirler, izleme, /health) öncelikli kalsın
+    except (AttributeError, OSError):
+        pass
+    return Backtester(data, htf, btc, params).run()
+
+
+async def run_isolated(data, htf, btc, params):
+    return await asyncio.get_running_loop().run_in_executor(_pool(), _run_bt, data, htf, btc, params)
+
+
 async def run_job(run_id: int, req: dict, market: BybitPublic, settings: Settings) -> None:
     t0 = time.monotonic()
     try:
@@ -68,10 +96,10 @@ async def run_job(run_id: int, req: dict, market: BybitPublic, settings: Setting
                                 allowed_regimes=tuple(req["allowed_regimes"]) if req.get("allowed_regimes") else None,
                                 blocked_hours_local=tuple(req.get("blocked_hours_local") or ()),
                                 disabled_strategies=tuple(req.get("disabled_strategies") or ()))
-        result = await asyncio.to_thread(Backtester(data, htf, btc, params).run)
+        result = await run_isolated(data, htf, btc, params)
         if req.get("compare_profit_lock"):
             params_off = BacktestParams(**{**params.__dict__, "profit_lock": False})
-            off = await asyncio.to_thread(Backtester(data, htf, btc, params_off).run)
+            off = await run_isolated(data, htf, btc, params_off)
             result["profit_lock_comparison"] = {"with_lock": result["summary"], "without_lock": off["summary"]}
         result["suggested_weights"] = suggest_weights(result["by_bot"])
         result["data"] = {s: len(c) for s, c in data.items()} | {"problems": problems}

@@ -269,3 +269,27 @@ def test_system_mode_regime_and_hour_filters(data):
     assert no_hours["decisions"].get("SAAT_FILTRESI", 0) == sent
     assert none_regime["params"]["allowed_regimes"] == ["YOK"]
     assert local_hour(0) == 3 and local_hour(22 * 3_600_000) == 1
+
+
+def test_backtest_runs_in_separate_process_without_blocking_loop(data):
+    """09.12: iş parçacığında koşan backtest olay döngüsünü kilitledi, /health zaman aşımına düştü."""
+    import asyncio
+    import time
+    from app.backtesting.service import run_isolated
+    d, h, btc = data
+
+    async def go():
+        ticks = []
+
+        async def heartbeat():
+            while True:
+                ticks.append(time.monotonic())
+                await asyncio.sleep(0.05)
+        hb = asyncio.create_task(heartbeat())
+        r = await run_isolated(d, h, btc, BacktestParams(mode="sistem"))
+        hb.cancel()
+        gaps = [b - a for a, b in zip(ticks, ticks[1:])]
+        return r, max(gaps) if gaps else 0
+    r, worst_gap = asyncio.run(go())
+    assert "summary" in r
+    assert worst_gap < 1.0          # döngü backtest sırasında da yanıt verdi
