@@ -67,6 +67,9 @@ class BacktestParams:
     partial_tp: bool = False          # 1R'de pozisyonun bir kısmını kapat, stopu başabaşa çek
     partial_r: float = 1.0
     partial_fraction: float = 0.5
+    # Araştırma: art arda zarar durdurması ve azami düşüş kilidi backtest'te kalıcıdır (yeni işlem olmadığı için
+    # sayaç sıfırlanmaz). True ise bunlar uygulanmaz; stratejinin tüm dönem boyunca başarısı ölçülür.
+    research_no_halt: bool = False
 
 
 @dataclass
@@ -328,10 +331,12 @@ class Backtester:
             unrealized_net=D(eq - self.p.start_capital - self.realized), fees_paid=D(0), margin_in_use=D(margin),
             available=D(eq - margin), open_risk=D(sum(x.risk_usd for x in self.open)),
             open_positions=len(self.open) + len(self.pending), open_symbols=sorted({x.symbol for x in self.open}),
-            peak_equity=D(peak), drawdown_pct=D((peak - eq) / peak * 100 if peak > 0 else 0),
+            peak_equity=D(peak),
+            drawdown_pct=D(0 if self.p.research_no_halt else ((peak - eq) / peak * 100 if peak > 0 else 0)),
             day_start_equity=D(day_eq), week_start_equity=D(week_eq), month_start_equity=D(self.p.start_capital),
             day_pnl=D(eq - day_eq), week_pnl=D(eq - week_eq), month_pnl=D(0),
-            consecutive_losses=streak, last_loss_at=last_loss, as_of=now)
+            consecutive_losses=min(streak, 4) if self.p.research_no_halt else streak,
+            last_loss_at=last_loss, as_of=now)
 
     def _report(self, times: list[int]) -> dict:
         start, end = (times[0], times[-1]) if times else (0, 0)
@@ -342,6 +347,7 @@ class Backtester:
         return {
             "params": {"timeframe": self.p.timeframe, "mode": self.p.mode, "profit_lock": self.p.profit_lock,
                        "risk_threshold": self.p.risk_threshold, "partial_tp": self.p.partial_tp,
+                       "research_no_halt": self.p.research_no_halt,
                        "allowed_regimes": list(self.p.allowed_regimes) if self.p.allowed_regimes else None,
                        "blocked_hours_local": list(self.p.blocked_hours_local),
                        "disabled_strategies": list(self.p.disabled_strategies),

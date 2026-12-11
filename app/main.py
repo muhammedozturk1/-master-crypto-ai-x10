@@ -92,6 +92,10 @@ V1112_VARIANTS = [
     ("15m-temel-60g-once", "15m", 30, 60, 70, None),
     ("15m-sikisma-60g-once", "15m", 30, 60, 70, ["VOLATILITE_SIKISMASI"]),
 ]
+# 11.12-b: aynı testler, art arda zarar / düşüş kilidi testte kapalı (kalıcı durma sonucu bozmasın);
+# ayrıca 15m son 30 gün
+V1112B_VARIANTS = V1112_VARIANTS + [("15m-temel-son", "15m", 30, 0, 70, None),
+                                    ("15m-sikisma-son", "15m", 30, 0, 70, ["VOLATILITE_SIKISMASI"])]
 FILTER_VARIANTS = [("temel", None, []), ("sikisma", ["VOLATILITE_SIKISMASI"], []),
                    ("aksamsiz", None, EVENING), ("sikisma-aksamsiz", ["VOLATILITE_SIKISMASI"], EVENING)]
 
@@ -143,8 +147,8 @@ async def backtest_suite(app: FastAPI, settings, delay_sec: int = 120) -> None:
             log.info("Doğrulama (09.12) backtest'i #%s: %s %s", rid, tf, variant)
             await run_job(rid, req, app.state.market, settings)
     # 11.12 doğrulaması: aynı 10 parite (09.12 paketiyle aynı), kâr kilidi kapalı (canlı ayar)
-    for name, tf, days, ago, th, regimes in V1112_VARIANTS:
-        variant = f"v1112-{name}"
+    for name, tf, days, ago, th, regimes in V1112B_VARIANTS:
+        variant = f"v1112b-{name}"
         with session_scope() as s:
             runs = list(s.scalars(select(BacktestRun).order_by(BacktestRun.id)))
             prev = [r.params.get("symbols") for r in runs
@@ -155,7 +159,7 @@ async def backtest_suite(app: FastAPI, settings, delay_sec: int = 120) -> None:
             req = {"timeframe": tf, "days": days, "end_days_ago": ago, "symbols": symbols, "mode": "sistem",
                    "compare_profit_lock": False, "bots": list(DEFAULT_BOTS[tf]), "auto": True,
                    "risk_threshold": th, "disabled_strategies": ["trend_pullback"],
-                   "allowed_regimes": regimes, "variant": variant}
+                   "allowed_regimes": regimes, "variant": variant, "research_no_halt": True}
             run = BacktestRun(params=req)
             s.add(run)
             s.flush()
