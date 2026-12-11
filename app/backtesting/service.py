@@ -75,7 +75,8 @@ async def run_job(run_id: int, req: dict, market: BybitPublic, settings: Setting
     t0 = time.monotonic()
     try:
         tf, days = req["timeframe"], req["days"]
-        end = int(time.time() * 1000)
+        # end_days_ago: testi geçmişe kaydır (ör. 90 → 90 gün önce biten dönem; görülmemiş veri kontrolü)
+        end = int(time.time() * 1000) - int(req.get("end_days_ago") or 0) * 86_400_000
         warm = 260 * INTERVAL_MINUTES[TIMEFRAME_TO_INTERVAL[tf]] * 60_000
         start = end - days * 86_400_000 - warm
         data, htf, problems = {}, {}, {}
