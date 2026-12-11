@@ -72,6 +72,9 @@ class BacktestParams:
     research_no_halt: bool = False
     # Araştırma: yalnız üst zaman dilimi trendi (4s/1s) aynı yöndeyse sinyal alınır (strateji modu)
     require_htf_align: bool = False
+    # Araştırma: üst ZD (4s) ADX eşiği — trend/kırılım sinyalleri yalnız ADX≥eşik, yatay dönüş sinyalleri
+    # yalnız ADX<eşik iken alınır (None: kapalı)
+    htf_adx_min: float | None = None
 
 
 @dataclass
@@ -251,7 +254,7 @@ class Backtester:
         if sym in self.htf:
             k = bisect.bisect_right(self.htf_end[sym], close_ms)       # yalnız kapanmış üst ZD mumları
             htf = self.htf[sym][max(0, k - 120):k]
-        extra = {}
+        extra = {"research": True}
         bi = self.btc_idx.get(cs[i].start_ms)
         if bi is not None:
             extra["btc_closes"] = [float(c.close) for c in self.btc[max(0, bi - WINDOW + 1):bi + 1]]
@@ -272,7 +275,17 @@ class Backtester:
         if self.p.mode == "strateji":
             if self.p.require_htf_align:
                 ht = htf_trend(ctx.htf_candles)
-                sigs = [s for s in sigs if ht == ("UP" if s.action == Action.AL else "DOWN")]
+                sigs = [s for s in sigs if s.strategy_id.startswith("range_reversion")
+                        or ht == ("UP" if s.action == Action.AL else "DOWN")]
+            if self.p.htf_adx_min is not None:
+                hc = ctx.htf_candles or []
+                hadx = I.adx([float(c.high) for c in hc], [float(c.low) for c in hc],
+                             [float(c.close) for c in hc], 14)[0] if len(hc) > 40 else []
+                a = hadx[-1] if hadx else None
+                if a is None:
+                    sigs = []
+                else:
+                    sigs = [s for s in sigs if (a < self.p.htf_adx_min) == s.strategy_id.startswith("range_reversion")]
             for s in sigs:
                 key = (sym, s.strategy_id.split("+")[0])
                 if key in busy:
@@ -353,6 +366,7 @@ class Backtester:
             "params": {"timeframe": self.p.timeframe, "mode": self.p.mode, "profit_lock": self.p.profit_lock,
                        "risk_threshold": self.p.risk_threshold, "partial_tp": self.p.partial_tp,
                        "research_no_halt": self.p.research_no_halt, "require_htf_align": self.p.require_htf_align,
+                       "htf_adx_min": self.p.htf_adx_min,
                        "allowed_regimes": list(self.p.allowed_regimes) if self.p.allowed_regimes else None,
                        "blocked_hours_local": list(self.p.blocked_hours_local),
                        "disabled_strategies": list(self.p.disabled_strategies),

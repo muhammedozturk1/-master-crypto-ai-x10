@@ -171,7 +171,10 @@ async def backtest_suite(app: FastAPI, settings, delay_sec: int = 120) -> None:
     # 11.12-d: yeni yatay piyasa stratejisi dahil, üst ZD trend onayı yok / var, aynı 4 çeyrek
     jobs = [(f"v1112c-1h-strateji-{a}g-once", a, False) for a in (0, 90, 180, 270)] + \
            [(f"v1112d-1h-{'htf' if h else 'tum'}-{a}g-once", a, h) for h in (False, True) for a in (0, 90, 180, 270)]
-    for variant, ago, htf_align in jobs:
+    # 11.12-e: gevşetilmiş yatay dönüş + 4s rejim ayrımı (4s ADX≥25: trend sinyalleri yön onaylı; <25: yatay dönüş)
+    jobs = [(v, a, h, None) for v, a, h in jobs] + \
+           [(f"v1112e-1h-rejim-{a}g-once", a, True, 25.0) for a in (0, 90, 180, 270)]
+    for variant, ago, htf_align, adx_min in jobs:
         with session_scope() as s:
             runs = list(s.scalars(select(BacktestRun).order_by(BacktestRun.id)))
             prev = [r.params.get("symbols") for r in runs
@@ -181,7 +184,8 @@ async def backtest_suite(app: FastAPI, settings, delay_sec: int = 120) -> None:
                 continue
             req = {"timeframe": "1h", "days": 90, "end_days_ago": ago, "symbols": symbols, "mode": "strateji",
                    "compare_profit_lock": False, "bots": list(DEFAULT_BOTS["1h"]), "auto": True,
-                   "variant": variant, "research_no_halt": True, "require_htf_align": htf_align}
+                   "variant": variant, "research_no_halt": True, "require_htf_align": htf_align,
+                   "htf_adx_min": adx_min}
             run = BacktestRun(params=req)
             s.add(run)
             s.flush()

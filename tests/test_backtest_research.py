@@ -26,7 +26,10 @@ def test_range_reversion_signal_on_band_reclaim():
          "atr": [0.6] * n, "adx": [15.0] * n, "rsi": [25.0] * n,
          "bb_mid": [100.0] * n, "bb_up": [102.0] * n, "bb_lo": [98.0] * n}
     candles = [SimpleNamespace(start_ms=1_700_000_000_000 + k * 3_600_000, interval="60") for k in range(n)]
-    ctx = MarketContext(symbol="TESTUSDT", timeframe="1h", candles=candles, spread_pct=0.02)
+    ctx = MarketContext(symbol="TESTUSDT", timeframe="1h", candles=candles, spread_pct=0.02,
+                        extra={"research": True})
+    live = MarketContext(symbol="TESTUSDT", timeframe="1h", candles=candles, spread_pct=0.02)
+    assert all(x.strategy_id != "range_reversion_mid" for x in TechnicalBot()._range_reversion(live, f, "FLAT"))
     sigs = TechnicalBot()._range_reversion(ctx, f, "FLAT")
     ids = {s.strategy_id: s for s in sigs}
     assert "range_reversion_mid" in ids

@@ -55,7 +55,7 @@ class TechnicalBot(WorkerBot):
 
     def _range_reversion(self, ctx, f, htf) -> list[Signal]:
         """E  Yatay piyasa dönüşü (11.12, araştırma; canlıda kapalı — disabled_strategies):
-        ADX<20 ve üst zaman dilimi trendsiz/aynı yönde; önceki mum Bollinger alt (üst) bandının dışına
+        ADX<25 ve üst zaman dilimi trendsiz/aynı yönde; önceki mum Bollinger alt (üst) bandının dışına
         taşmış ve RSI aşırı bölgede; son mum bandın içine güçlü dönüşle kapanmış.
           range_reversion     : hedef maliyet sonrası 1:2 (şartname), hedef karşı bandı geçmemeli
           range_reversion_mid : hedef orta bant, asgari net 1:1 (yüksek kazanma oranı denemesi;
@@ -63,19 +63,19 @@ class TechnicalBot(WorkerBot):
         i, O, H, L, C = f["i"], f["O"], f["H"], f["L"], f["C"]
         atr, adx, r_prev = f["atr"][i], f["adx"][i], f["rsi"][i - 1]
         mid, up, lo = f["bb_mid"][i], f["bb_up"][i], f["bb_lo"][i]
-        if adx >= 20 or r_prev is None:
+        if adx >= 25 or r_prev is None:
             return []
         out = []
         for long in (True, False):
             if htf == ("DOWN" if long else "UP"):
                 continue
-            pierced = (L[i - 1] < f["bb_lo"][i - 1] and r_prev < 30) if long else \
-                      (H[i - 1] > f["bb_up"][i - 1] and r_prev > 70)
+            pierced = (L[i - 1] < f["bb_lo"][i - 1] and r_prev < 35) if long else \
+                      (H[i - 1] > f["bb_up"][i - 1] and r_prev > 65)
             if not pierced:
                 continue
             rng = H[i] - L[i] or 1e-12
-            reclaim = (C[i] > lo and C[i] > O[i] and (C[i] - L[i]) / rng >= 0.6) if long else \
-                      (C[i] < up and C[i] < O[i] and (H[i] - C[i]) / rng >= 0.6)
+            reclaim = (C[i] > lo and C[i] > O[i] and (C[i] - L[i]) / rng >= 0.5) if long else \
+                      (C[i] < up and C[i] < O[i] and (H[i] - C[i]) / rng >= 0.5)
             if not reclaim:
                 continue
             ext = min(L[i - 1], L[i]) if long else max(H[i - 1], H[i])
@@ -88,6 +88,8 @@ class TechnicalBot(WorkerBot):
                               f"banda güçlü dönüş", details, [], "YATAY")
             if sig and ((long and float(sig.take_profit) <= up) or (not long and float(sig.take_profit) >= lo)):
                 out.append(sig)
+            if not ctx.extra.get("research"):
+                continue                     # 1:2 kuralının dışındaki varyant yalnız backtest'te üretilir
             plan_mid = Plan(long, C[i], C[i], stop, target=mid, min_net_rr=1.0)
             sig = make_signal(ctx, BOT_ID, "range_reversion_mid", plan_mid, 55,
                               f"Yatay piyasa (ADX {adx:.1f}); {name} banddan orta banda dönüş hedefi",
