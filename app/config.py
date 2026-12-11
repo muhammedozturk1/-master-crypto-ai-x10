@@ -174,7 +174,7 @@ class Settings(BaseSettings):
     # yalnız bu zaman dilimlerindeki kararlardan emir gönderilir; diğerleri izlenir ve kaydedilir.
     trade_timeframes: list[str] = ["1h"]
     # Karar dışı bırakılan stratejiler (04.12: trend_pullback canlıda 6 işlem −2,91 USD, backtest'te de zayıf)
-    disabled_strategies: list[str] = ["trend_pullback"]
+    disabled_strategies: list[str] = ["trend_pullback", "range_reversion", "range_reversion_mid"]
     # Hedefte maker çıkış: dolumdan sonra hedef fiyata azaltan limit emir; borsadaki hedef emri
     # yedek olarak %0,15 öteye konur
     tp_limit_exit: bool = True

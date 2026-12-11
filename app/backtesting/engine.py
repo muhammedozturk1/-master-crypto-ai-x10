@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from app.bots.base import MarketContext
+from app.bots.base import MarketContext, htf_trend
 from app.bots.bot07_risk import RiskManager, TradeRequest
 from app.bots.bot08_portfolio import AccountState, is_real_loss
 from app.bots.registry import IMPLEMENTATIONS
@@ -70,6 +70,8 @@ class BacktestParams:
     # Araştırma: art arda zarar durdurması ve azami düşüş kilidi backtest'te kalıcıdır (yeni işlem olmadığı için
     # sayaç sıfırlanmaz). True ise bunlar uygulanmaz; stratejinin tüm dönem boyunca başarısı ölçülür.
     research_no_halt: bool = False
+    # Araştırma: yalnız üst zaman dilimi trendi (4s/1s) aynı yöndeyse sinyal alınır (strateji modu)
+    require_htf_align: bool = False
 
 
 @dataclass
@@ -268,6 +270,9 @@ class Backtester:
         busy = {(x.symbol, x.strategy.split("+")[0]) for x in self.open} | \
                {(x.symbol, x.strategy.split("+")[0]) for x in self.pending}
         if self.p.mode == "strateji":
+            if self.p.require_htf_align:
+                ht = htf_trend(ctx.htf_candles)
+                sigs = [s for s in sigs if ht == ("UP" if s.action == Action.AL else "DOWN")]
             for s in sigs:
                 key = (sym, s.strategy_id.split("+")[0])
                 if key in busy:
@@ -347,7 +352,7 @@ class Backtester:
         return {
             "params": {"timeframe": self.p.timeframe, "mode": self.p.mode, "profit_lock": self.p.profit_lock,
                        "risk_threshold": self.p.risk_threshold, "partial_tp": self.p.partial_tp,
-                       "research_no_halt": self.p.research_no_halt,
+                       "research_no_halt": self.p.research_no_halt, "require_htf_align": self.p.require_htf_align,
                        "allowed_regimes": list(self.p.allowed_regimes) if self.p.allowed_regimes else None,
                        "blocked_hours_local": list(self.p.blocked_hours_local),
                        "disabled_strategies": list(self.p.disabled_strategies),

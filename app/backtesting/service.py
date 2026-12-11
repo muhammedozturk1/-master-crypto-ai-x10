@@ -98,7 +98,8 @@ async def run_job(run_id: int, req: dict, market: BybitPublic, settings: Setting
                                 allowed_regimes=tuple(req["allowed_regimes"]) if req.get("allowed_regimes") else None,
                                 blocked_hours_local=tuple(req.get("blocked_hours_local") or ()),
                                 disabled_strategies=tuple(req.get("disabled_strategies") or ()),
-                                research_no_halt=bool(req.get("research_no_halt", False)))
+                                research_no_halt=bool(req.get("research_no_halt", False)),
+                                require_htf_align=bool(req.get("require_htf_align", False)))
         result = await run_isolated(data, htf, btc, params)
         if req.get("compare_profit_lock"):
             params_off = BacktestParams(**{**params.__dict__, "profit_lock": False})
