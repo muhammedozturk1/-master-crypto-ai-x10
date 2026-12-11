@@ -166,6 +166,26 @@ async def backtest_suite(app: FastAPI, settings, delay_sec: int = 120) -> None:
             rid = run.id
         log.info("Doğrulama (11.12) backtest'i #%s: %s", rid, variant)
         await run_job(rid, req, app.state.market, settings)
+    # 11.12-c: Kural 4 hazırlığı — her strateji tek başına (strateji modu, sabit 1 $ risk), son 1 yılın 4 çeyreği;
+    # hangi strateji çeyrekler arasında tutarlı kazandırıyor?
+    for ago in (0, 90, 180, 270):
+        variant = f"v1112c-1h-strateji-{ago}g-once"
+        with session_scope() as s:
+            runs = list(s.scalars(select(BacktestRun).order_by(BacktestRun.id)))
+            prev = [r.params.get("symbols") for r in runs
+                    if str(r.params.get("variant", "")).startswith("v0912") and r.params.get("timeframe") == "1h"]
+            symbols = prev[0] if prev else [c["symbol"] for c in latest_candidates(10)]
+            if any(r.status == "BITTI" and r.params.get("variant") == variant for r in runs) or not symbols:
+                continue
+            req = {"timeframe": "1h", "days": 90, "end_days_ago": ago, "symbols": symbols, "mode": "strateji",
+                   "compare_profit_lock": False, "bots": list(DEFAULT_BOTS["1h"]), "auto": True,
+                   "variant": variant, "research_no_halt": True}
+            run = BacktestRun(params=req)
+            s.add(run)
+            s.flush()
+            rid = run.id
+        log.info("Strateji çeyrek analizi #%s: %s", rid, variant)
+        await run_job(rid, req, app.state.market, settings)
     # Ayar karşılaştırması (26.11): risk eşiği 75/70 × kısmi kâr kapalı/açık, sistem modu, aynı pariteler
     for tf in ("1h", "15m"):
         with session_scope() as s:   # yarıda kaldıysa aynı paritelerle devam: karşılaştırma adil kalsın
