@@ -174,6 +174,10 @@ class Settings(BaseSettings):
     # yalnız bu zaman dilimlerindeki kararlardan emir gönderilir; diğerleri izlenir ve kaydedilir.
     trade_timeframes: list[str] = ["1h"]
     # Karar dışı bırakılan stratejiler (04.12: trend_pullback canlıda 6 işlem −2,91 USD, backtest'te de zayıf)
+    # 12.12 rejim kapısı (kullanıcı onayı: "önerinle devam"): işlem sinyalleri yalnız 4s trend aynı yöndeyken
+    # ve 4s ADX ≥ htf_adx_min iken ana robota gider. 1 yıllık testte yıllık beklenti −0,09R → ~0R.
+    htf_gate_enabled: bool = True
+    htf_adx_min: float | None = 25.0
     disabled_strategies: list[str] = ["trend_pullback", "range_reversion", "range_reversion_mid"]
     # Hedefte maker çıkış: dolumdan sonra hedef fiyata azaltan limit emir; borsadaki hedef emri
     # yedek olarak %0,15 öteye konur

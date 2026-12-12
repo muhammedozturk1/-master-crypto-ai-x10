@@ -131,3 +131,57 @@ def _jsonable(x):
     if hasattr(x, "is_finite"):  # Decimal
         return str(x)
     return x
+
+
+# --- 12.12 günlük göreceli güç (momentum) araştırması ----------------------------------------
+MOMENTUM_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT",
+                     "LINKUSDT", "DOTUSDT", "LTCUSDT", "BCHUSDT", "TRXUSDT", "NEARUSDT", "ATOMUSDT", "UNIUSDT",
+                     "ETCUSDT", "FILUSDT", "APTUSDT", "ARBUSDT", "OPUSDT", "SUIUSDT", "INJUSDT", "AAVEUSDT"]
+MOMENTUM_VARIANTS = {          # ana: long_short-28 ve long_only_btc-28; 14/56 yalnız duyarlılık kontrolü
+    "long_short-28": {"variant": "long_short", "lookback": 28},
+    "long_only_btc-28": {"variant": "long_only_btc", "lookback": 28},
+    "long_short-14": {"variant": "long_short", "lookback": 14},
+    "long_short-56": {"variant": "long_short", "lookback": 56},
+}
+
+
+def _run_momentum_all(closes, btc, start_ms, end_ms, fee_pct):
+    import os
+    try:
+        os.nice(15)
+    except (AttributeError, OSError):
+        pass
+    from app.backtesting.momentum import MomentumParams, run_momentum
+    return {name: run_momentum(closes, btc, MomentumParams(fee_pct=fee_pct, **kw), start_ms, end_ms)
+            for name, kw in MOMENTUM_VARIANTS.items()}
+
+
+async def run_momentum_job(run_id: int, req: dict, market: BybitPublic, settings: Settings) -> None:
+    t0 = time.monotonic()
+    try:
+        day = 86_400_000
+        end = int(time.time() * 1000) // day * day
+        start = end - int(req.get("days", 730)) * day
+        fetch_from = start - 120 * day
+        closes, problems = {}, {}
+        for sym in req.get("symbols") or MOMENTUM_UNIVERSE:
+            try:
+                cs = await market.klines_range(sym, "D", fetch_from, end - 1)
+                closes[sym] = {c.start_ms: float(c.close) for c in cs if c.start_ms + day <= end}
+            except Exception as exc:  # noqa: BLE001
+                problems[sym] = str(exc)[:200]
+        btc = closes.get("BTCUSDT") or {}
+        result = await asyncio.get_running_loop().run_in_executor(
+            _pool(), _run_momentum_all, closes, btc, start, end, settings.taker_fee_pct)
+        out = {"variants": result, "summary": result["long_short-28"]["summary"],
+               "data": {s: len(c) for s, c in closes.items()} | {"problems": problems},
+               "duration_sec": round(time.monotonic() - t0, 1)}
+        with session_scope() as s:
+            r = s.get(BacktestRun, run_id)
+            r.status, r.result, r.finished_at = "BITTI", _jsonable(out), datetime.now(timezone.utc)
+        log.info("Momentum backtest #%s bitti (%ss)", run_id, out["duration_sec"])
+    except Exception as exc:  # noqa: BLE001
+        log.exception("Momentum backtest #%s başarısız", run_id)
+        with session_scope() as s:
+            r = s.get(BacktestRun, run_id)
+            r.status, r.error, r.finished_at = "HATA", str(exc)[:1000], datetime.now(timezone.utc)

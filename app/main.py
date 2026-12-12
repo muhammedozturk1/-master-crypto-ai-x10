@@ -107,6 +107,21 @@ async def backtest_suite(app: FastAPI, settings, delay_sec: int = 120) -> None:
     from app.database.models import BacktestRun
     from sqlalchemy import select
     await asyncio.sleep(delay_sec)
+    # 12.12: günlük göreceli güç (momentum) araştırması — 2 yıl, 24 büyük coin; önce bu çalışır
+    from app.backtesting.service import run_momentum_job
+    with session_scope() as s:
+        done = any(r.status == "BITTI" and r.params.get("variant") == "v1212-momentum"
+                   for r in s.scalars(select(BacktestRun)))
+        rid = None
+        if not done:
+            req = {"timeframe": "1d", "days": 730, "mode": "momentum", "variant": "v1212-momentum", "auto": True}
+            run = BacktestRun(params=req)
+            s.add(run)
+            s.flush()
+            rid = run.id
+    if rid:
+        log.info("Momentum araştırması #%s başlatıldı", rid)
+        await run_momentum_job(rid, req, app.state.market, settings)
     for tf, mode in BACKTEST_SUITE:
         symbols = [c["symbol"] for c in latest_candidates(5)]
         with session_scope() as s:

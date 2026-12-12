@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import select
 
-from app.bots.base import MarketContext, WorkerBot
+from app.bots.base import MarketContext, WorkerBot, htf_gate_filter
 from app.bots.registry import IMPLEMENTATIONS
 from app.config import MarketType, Settings
 from app.data.candles import INTERVAL_MINUTES, TIMEFRAME_TO_INTERVAL, closed_only, now_ms, validate_candles
@@ -287,7 +287,12 @@ class BotRunner:
             if ctx is None:
                 continue
             off = set(self.settings.disabled_strategies)
-            d = decide(ctx, [s for s in signals if s.symbol == sym and s.strategy_id.split("+")[0] not in off], mi)
+            sigs = [s for s in signals if s.symbol == sym and s.strategy_id.split("+")[0] not in off]
+            if getattr(self.settings, "htf_gate_enabled", False) and ctx.timeframe in self.settings.trade_timeframes:
+                sigs = htf_gate_filter(ctx, sigs, self.settings.htf_adx_min)
+                if not [s for s in sigs if s.action != Action.BEKLE]:
+                    continue
+            d = decide(ctx, sigs, mi)
             if d and d.outcome in ("RISK_KONTROLU", "YUKSEK_ONCELIK"):
                 self._risk_check(d)
             did = save_decision(d) if d else None

@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
-from app.bots.base import MarketContext, htf_trend
+from app.bots.base import MarketContext, htf_gate_filter, htf_trend
 from app.bots.bot07_risk import RiskManager, TradeRequest
 from app.bots.bot08_portfolio import AccountState, is_real_loss
 from app.bots.registry import IMPLEMENTATIONS
@@ -274,18 +274,7 @@ class Backtester:
                {(x.symbol, x.strategy.split("+")[0]) for x in self.pending}
         if self.p.mode == "strateji":
             if self.p.require_htf_align:
-                ht = htf_trend(ctx.htf_candles)
-                sigs = [s for s in sigs if s.strategy_id.startswith("range_reversion")
-                        or ht == ("UP" if s.action == Action.AL else "DOWN")]
-            if self.p.htf_adx_min is not None:
-                hc = ctx.htf_candles or []
-                hadx = I.adx([float(c.high) for c in hc], [float(c.low) for c in hc],
-                             [float(c.close) for c in hc], 14)[0] if len(hc) > 40 else []
-                a = hadx[-1] if hadx else None
-                if a is None:
-                    sigs = []
-                else:
-                    sigs = [s for s in sigs if (a < self.p.htf_adx_min) == s.strategy_id.startswith("range_reversion")]
+                sigs = htf_gate_filter(ctx, sigs, self.p.htf_adx_min)
             for s in sigs:
                 key = (sym, s.strategy_id.split("+")[0])
                 if key in busy:
@@ -299,6 +288,10 @@ class Backtester:
             return
         if self.p.disabled_strategies:
             sigs = [s for s in sigs if s.strategy_id.split("+")[0] not in self.p.disabled_strategies]
+        if self.p.require_htf_align:
+            sigs = htf_gate_filter(ctx, sigs, self.p.htf_adx_min)
+            if not sigs:
+                return
         d = decide(ctx, sigs, MarketInputs(risk_threshold=self.p.risk_threshold))
         if d is None:
             return

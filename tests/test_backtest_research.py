@@ -38,3 +38,22 @@ def test_range_reversion_signal_on_band_reclaim():
     # güçlü trendde (ADX≥20) ya da üst ZD ters yöndeyken sinyal yok
     assert TechnicalBot()._range_reversion(ctx, {**f, "adx": [25.0] * n}, "FLAT") == []
     assert TechnicalBot()._range_reversion(ctx, f, "DOWN") == []
+
+
+def test_htf_gate_blocks_counter_trend_and_weak_trend():
+    from types import SimpleNamespace
+    from app.bots import base
+    from app.domain.signals import Action
+    sig = lambda sid, act: SimpleNamespace(strategy_id=sid, action=act)
+    ctx = SimpleNamespace(htf_candles=[object()] * 60)
+    orig_t, orig_a = base.htf_trend, base.htf_adx
+    try:
+        base.htf_trend, base.htf_adx = (lambda c: "UP"), (lambda c: 30.0)
+        out = base.htf_gate_filter(ctx, [sig("donchian_breakout", Action.AL), sig("donchian_breakout", Action.SAT),
+                                         sig("range_reversion", Action.AL)], 25.0)
+        assert [(s.strategy_id, s.action) for s in out] == [("donchian_breakout", Action.AL)]
+        base.htf_adx = lambda c: 18.0
+        out = base.htf_gate_filter(ctx, [sig("donchian_breakout", Action.AL), sig("range_reversion", Action.SAT)], 25.0)
+        assert [s.strategy_id for s in out] == ["range_reversion"]
+    finally:
+        base.htf_trend, base.htf_adx = orig_t, orig_a

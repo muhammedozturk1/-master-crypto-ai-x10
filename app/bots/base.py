@@ -66,6 +66,38 @@ def htf_trend(candles: list[Candle] | None) -> str | None:
     return "FLAT"
 
 
+def htf_adx(candles: list[Candle] | None) -> float | None:
+    """Üst zaman diliminde trend gücü (ADX14, son kapanmış mum)."""
+    if not candles or len(candles) < 40:
+        return None
+    a = I.adx([float(c.high) for c in candles], [float(c.low) for c in candles],
+              [float(c.close) for c in candles], 14)[0]
+    return a[-1] if a else None
+
+
+def htf_gate_filter(ctx: "MarketContext", signals: list, adx_min: float | None) -> list:
+    """12.12 rejim kapısı: trend/kırılım sinyalleri yalnız üst ZD trendi aynı yöndeyken ve (adx_min verilmişse)
+    üst ZD ADX ≥ adx_min iken geçer; yatay dönüş (range_reversion*) sinyalleri yalnız üst ZD ADX < adx_min iken."""
+    from app.domain.signals import Action
+    trend = htf_trend(ctx.htf_candles)
+    a = htf_adx(ctx.htf_candles) if adx_min is not None else None
+    out = []
+    for s in signals:
+        if s.action == Action.BEKLE:
+            out.append(s)
+            continue
+        if s.strategy_id.startswith("range_reversion"):
+            if adx_min is not None and a is not None and a < adx_min:
+                out.append(s)
+            continue
+        if trend != ("UP" if s.action == Action.AL else "DOWN"):
+            continue
+        if adx_min is not None and (a is None or a < adx_min):
+            continue
+        out.append(s)
+    return out
+
+
 def px(value: float) -> Decimal:
     """Float fiyatı Signal için Decimal'e çevirir (10 anlamlı basamak).
     Borsa fiyat adımına yuvarlama emir katmanında (Aşama 6) yapılır."""
