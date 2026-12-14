@@ -267,7 +267,11 @@ class BotRunner:
             if v["veto_active"]:
                 ev = v["veto_events"][0]
                 mi.veto_reason = f"haber vetosu: {ev['title']} ({ev['time']})"
-            mi.sentiment = fng_sentiment(st.fear_greed)
+            # 14.12: korku/açgözlülük puanı karara katılmaz (backtest'te bu veri yok; aşırı korkuda shortlara
+            # +4 puan veriyordu → canlıda short eğilimi). Panelde gösterilir; puana yalnız ayarla katılır.
+            if self.settings.sentiment_in_score:
+                mi.sentiment = fng_sentiment(st.fear_greed)
+            mi.fear_greed_info = st.fear_greed
         with session_scope() as s:
             mi.bot_weights = {b.bot_id: float(b.weight) for b in s.scalars(select(BotState))}
             sysst = s.get(SystemState, 1)

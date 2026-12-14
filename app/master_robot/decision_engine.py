@@ -47,6 +47,7 @@ class MarketInputs:
     news_veto: bool = False
     veto_reason: str | None = None
     sentiment: int | None = None               # -100..+100
+    fear_greed_info: int | None = None         # yalnız bilgi (puana katılmaz)
     bot_weights: dict[str, float] = field(default_factory=dict)
     trading_enabled: bool = True
     safe_mode: bool = False
