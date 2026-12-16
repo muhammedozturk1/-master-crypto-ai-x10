@@ -203,3 +203,16 @@ def test_break_even_exits_do_not_count_as_consecutive_losses():
     assert is_real_loss(D("-2.01"), D("2.07")) and is_real_loss(D("-0.6"), D("2"))
     assert not is_real_loss(D("-0.07"), D("1.74")) and not is_real_loss(D("-0.12"), D("2.05"))
     assert not is_real_loss(D("0.5"), D("2")) and is_real_loss(D("-0.01"), None)
+
+
+def test_resume_from_panel_resets_loss_streak(db):
+    from app.database.models import AuditLog
+    losses = [pos(pnl="-0.5", closed=NOW - timedelta(days=1, minutes=k)) for k in range(5)]
+    assert acc(db, *losses).consecutive_losses == 5
+    with db.session_scope() as s:
+        s.add(AuditLog(event="yeniden_baslatildi", actor="panel", created_at=NOW - timedelta(hours=2)))
+    a = acc(db)
+    assert a.consecutive_losses == 0
+    assert RM.evaluate(req(), a, NOW).halt is None
+    # yeniden başlatmadan sonraki zararlar yine sayılır
+    assert acc(db, pos(pnl="-0.5", closed=NOW - timedelta(hours=1))).consecutive_losses == 1

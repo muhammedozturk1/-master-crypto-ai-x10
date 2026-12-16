@@ -16,7 +16,7 @@ from decimal import Decimal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.database.models import EquitySnapshot, Position
+from app.database.models import AuditLog, EquitySnapshot, Position
 
 ZERO = Decimal(0)
 
@@ -104,8 +104,14 @@ def account_state(session: Session, starting_capital: Decimal, mode: str = "PAPE
     peak = max(peak, equity)
     dd = (peak - equity) / peak * 100 if peak > 0 else ZERO
 
+    # Panelden "Yeniden başlat" = risk değerlendirmesi yapıldı: seri o andan sonra yeniden sayılır
+    # (16.12: önceden seri sıfırlanmadığı için yeniden başlatmadan sonra robot ilk turda yine duruyordu)
+    resumed_at = session.scalars(select(AuditLog.created_at).where(AuditLog.event == "yeniden_baslatildi")
+                                 .order_by(AuditLog.id.desc()).limit(1)).first()
     streak, last_loss = 0, None
     for p in reversed(closed):
+        if resumed_at is not None and _aware(p.closed_at) <= _aware(resumed_at):
+            break
         net = p.realized_net_pnl or ZERO
         if is_real_loss(net, p.risk_usd):
             streak += 1
