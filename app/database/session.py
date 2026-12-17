@@ -18,7 +18,11 @@ _SessionLocal: sessionmaker[Session] | None = None
 
 def configure(url: str) -> Engine:
     global _engine, _SessionLocal
-    kwargs = {"pool_pre_ping": True}
+    # 17.12: havuz, FastAPI'nin iş parçacığı havuzundan (40) büyük olmalı. Panel ~16 isteği aynı anda
+    # gönderdiğinde 5+10'luk havuz doluyordu; olay döngüsündeki senkron DB çağrısı (izleme) bağlantı
+    # beklerken döngüyü kilitliyor, isteklerin oturumları da döngü olmadan kapanamıyordu → kilitlenme, 502.
+    kwargs = {"pool_pre_ping": True, "pool_size": 10, "max_overflow": 40, "pool_timeout": 10,
+              "pool_recycle": 1800}
     if url.startswith("sqlite"):
         db_path = url.split("///", 1)[-1]
         if db_path and db_path != ":memory:":
